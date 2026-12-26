@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.7
+
+### Fixed
+- Opening the app after the notification time no longer skips a delayed notification for that day.
+- Notifications are now scheduled with AlarmManager and restored after reboot, app update and time changes.
+
 ## 1.6
 
 ### Changed

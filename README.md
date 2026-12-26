@@ -23,7 +23,7 @@ Updates install over the previous version as long as they come from the same rel
 
 ## Tech
 
-Kotlin, Jetpack Compose with Material 3, Room, WorkManager and Jetpack Glance. Minimum SDK 26 (Android 8.0), target SDK 35. Interface in English (US).
+Kotlin, Jetpack Compose with Material 3, Room, AlarmManager and Jetpack Glance. Minimum SDK 26 (Android 8.0), target SDK 35. Interface in English (US).
 
 ## Build
 

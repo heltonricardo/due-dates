@@ -1,5 +1,6 @@
 package app.vercel.heton.duedates
 
+import android.app.AlarmManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -8,20 +9,13 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import androidx.core.app.NotificationCompat
-import androidx.work.CoroutineWorker
-import androidx.work.ExistingWorkPolicy
-import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
-import androidx.work.WorkerParameters
-import androidx.work.workDataOf
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import java.time.Duration
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZonedDateTime
-import java.util.concurrent.TimeUnit
 
 object Notifier {
     private const val CHANNEL = "reminders_v2"
@@ -29,22 +23,34 @@ object Notifier {
     private const val SUMMARY_ID = 1
     private const val MAX_INDIVIDUAL = 3
 
-    fun schedule(context: Context, slot: Int) {
+    fun schedule(context: Context) {
         val zone = ZoneId.systemDefault()
         val now = ZonedDateTime.now(zone)
+        val today = now.toLocalDate()
         val s = Prefs.load(context)
-        var next = now.toLocalDate().atTime(s.hour, s.minute).atZone(zone)
-        if (!next.isAfter(now)) next = next.plusDays(1)
-        val request = OneTimeWorkRequestBuilder<NotifyWorker>()
-            .setInitialDelay(Duration.between(now, next).toMillis(), TimeUnit.MILLISECONDS)
-            .setInputData(workDataOf("slot" to slot))
-            .build()
-        WorkManager.getInstance(context).enqueueUniqueWork("notify_$slot", ExistingWorkPolicy.REPLACE, request)
+        var next = today.atTime(s.hour, s.minute).atZone(zone)
+        if (!next.isAfter(now)) {
+            next = if (Prefs.lastRun(context) == today.toString()) {
+                today.plusDays(1).atTime(s.hour, s.minute).atZone(zone)
+            } else {
+                now
+            }
+        }
+        val alarm = PendingIntent.getBroadcast(
+            context,
+            0,
+            Intent(context, AlarmReceiver::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        context.getSystemService(AlarmManager::class.java)
+            .setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next.toInstant().toEpochMilli(), alarm)
     }
 
     fun restart(context: Context) {
-        WorkManager.getInstance(context).cancelUniqueWork("notify_1")
-        schedule(context, 0)
+        val work = WorkManager.getInstance(context)
+        work.cancelUniqueWork("notify_0")
+        work.cancelUniqueWork("notify_1")
+        schedule(context)
     }
 
     private fun manager(context: Context): NotificationManager {
@@ -143,17 +149,31 @@ object Notifier {
     }
 }
 
-class NotifyWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
-    override suspend fun doWork(): Result {
-        val dao = Db.get(applicationContext).dao()
-        val today = LocalDate.now()
-        val weekend = isWeekend(today)
-        val list = pendingDue(dao.remindersNow(), dao.statesNow(), today).filter { !weekend || it.notifyWeekends }
-        Notifier.showAll(applicationContext, list, today)
-        DueWidgetUpdater.update(applicationContext)
-        val slot = inputData.getInt("slot", 0)
-        if (slot >= 0) Notifier.schedule(applicationContext, 1 - slot)
-        return Result.success()
+class AlarmReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val pending = goAsync()
+        val app = context.applicationContext
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                val today = LocalDate.now()
+                Prefs.setLastRun(app, today.toString())
+                Notifier.schedule(app)
+                val dao = Db.get(app).dao()
+                val weekend = isWeekend(today)
+                val list = pendingDue(dao.remindersNow(), dao.statesNow(), today)
+                    .filter { !weekend || it.notifyWeekends }
+                Notifier.showAll(app, list, today)
+                DueWidgetUpdater.update(app)
+            } finally {
+                pending.finish()
+            }
+        }
+    }
+}
+
+class BootReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        Notifier.restart(context)
     }
 }
 

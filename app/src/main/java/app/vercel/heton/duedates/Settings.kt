@@ -17,6 +17,12 @@ object Prefs {
             )
         }
 
+    fun lastRun(c: Context): String = sp(c).getString("lastRun", "") ?: ""
+
+    fun setLastRun(c: Context, date: String) {
+        sp(c).edit().putString("lastRun", date).apply()
+    }
+
     fun save(c: Context, s: AppSettings) {
         sp(c).edit()
             .putInt("hour", s.hour)
