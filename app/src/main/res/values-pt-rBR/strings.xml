@@ -48,7 +48,7 @@
     <string name="due_done">Vence em %1$s · Concluído em %2$s</string>
     <string name="adjusted">ajustada</string>
     <string name="forecast">prevista</string>
-    <string name="forecast_hint">Conclua a atual primeiro</string>
+    <string name="menu_show_current">Ir para a atual</string>
     <string name="menu_edit">Editar</string>
     <string name="menu_change_completion">Alterar data de conclusão</string>
     <string name="menu_show_in_month">Mostrar no mês</string>

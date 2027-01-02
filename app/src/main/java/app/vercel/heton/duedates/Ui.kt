@@ -86,6 +86,8 @@ import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -125,6 +127,8 @@ private val Red = Color(0xFFE5484D)
 private val DoneColor = Color(0xFF2FB36D)
 
 data class Ask(val o: Occ, val edit: EditData?)
+
+private val LocalShowCurrent = staticCompositionLocalOf<(Occ) -> Unit> { {} }
 
 data class MonthStat(val ym: YearMonth, val overdue: Int, val upcoming: Int, val done: Int)
 
@@ -254,6 +258,19 @@ fun Root(vm: VM) {
                 searching = false
                 query = ""
             }
+            val showCurrent: (Occ) -> Unit = { o ->
+                generateSequence(earliest) { it.plusMonths(1) }
+                    .takeWhile { it <= last }
+                    .flatMap { occurrencesFor(it, reminders, states) }
+                    .filter { it.groupId == o.groupId && it.completedAt == null && !it.forecast }
+                    .maxByOrNull { it.period }
+                    ?.let {
+                        goTo = YearMonth.from(it.dueDate)
+                        searching = false
+                        query = ""
+                    }
+            }
+            CompositionLocalProvider(LocalShowCurrent provides showCurrent) {
             Column(Modifier.padding(pad).fillMaxSize()) {
                 if (searching) {
                     Row(
@@ -376,6 +393,7 @@ fun Root(vm: VM) {
                     }
                 }
                 }
+            }
             }
             if (showOverview) {
                 OverviewSheet(
@@ -639,6 +657,7 @@ fun OccCard(
 ) {
     val res = LocalContext.current.resources
     var menu by remember { mutableStateOf(false) }
+    val showCurrent = LocalShowCurrent.current
     val done = o.completedAt != null
     val late = o.overdue(today)
     val accent = colorFor(o.color)
@@ -699,9 +718,8 @@ fun OccCard(
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
             if (o.forecast) {
                 DropdownMenuItem(
-                    text = { Text(stringResource(R.string.forecast_hint)) },
-                    onClick = {},
-                    enabled = false
+                    text = { Text(stringResource(R.string.menu_show_current)) },
+                    onClick = { menu = false; showCurrent(o) }
                 )
             }
             if (!done && !o.forecast) DropdownMenuItem(text = { Text(stringResource(R.string.menu_edit)) }, onClick = { menu = false; onEdit(o) })
