@@ -47,6 +47,7 @@
 
     <string name="due_done">Vence em %1$s · Concluído em %2$s</string>
     <string name="adjusted">ajustada</string>
+    <string name="forecast">prevista</string>
     <string name="menu_edit">Editar</string>
     <string name="menu_change_completion">Alterar data de conclusão</string>
     <string name="menu_show_in_month">Mostrar no mês</string>
@@ -100,7 +101,7 @@
     <string name="repeat_from">Repetir a partir de</string>
     <string name="from_due">Vencimento</string>
     <string name="from_done">Conclusão</string>
-    <string name="from_done_hint">A próxima data é definida quando você marca esta como concluída.</string>
+    <string name="from_done_hint">As datas seguintes são previsões até você marcar esta como concluída.</string>
     <string name="save">Salvar</string>
 
     <string name="type_to_search">Digite para buscar em títulos e observações.</string>

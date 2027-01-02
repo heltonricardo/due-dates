@@ -18,7 +18,8 @@ data class Occ(
     val adjusted: Boolean,
     val icon: String,
     val color: Int,
-    val notifyWeekends: Boolean
+    val notifyWeekends: Boolean,
+    val forecast: Boolean = false
 ) {
     val key get() = "$groupId|$period"
     fun overdue(today: LocalDate) = completedAt == null && dueDate.isBefore(today)
@@ -183,6 +184,31 @@ fun Reminder.occurrencesIn(from: LocalDate, to: LocalDate): List<Int> {
     return ks.filter { val d = dateAt(it); !d.isBefore(from) && !d.isAfter(to) }
 }
 
+private fun Reminder.advance(from: LocalDate, n: Long): LocalDate = when (type) {
+    Freq.ONCE -> from
+    Freq.DAILY -> from.plusDays(n)
+    Freq.WEEKLY -> from.plusWeeks(n)
+    Freq.MONTHLY -> from.plusMonths(n)
+    Freq.YEARLY -> from.plusYears(n)
+}
+
+fun Reminder.forecast(states: List<OccurrenceState>, today: LocalDate, to: LocalDate): List<LocalDate> {
+    val mine = states.filter { it.groupId == groupId && it.period >= startDate }
+    val next = nextDue(states)
+    val head = next ?: mine.maxByOrNull { it.period }
+        ?.takeIf { !it.deleted && it.completedAt == null }
+        ?.let { LocalDate.parse(it.dueDate) }
+        ?: return emptyList()
+    val used = mine.size + if (next != null) 1 else 0
+    val left = occurrenceCount?.let { (it - used).coerceAtLeast(0) } ?: Int.MAX_VALUE
+    val base = maxOf(head, today)
+    return generateSequence(1L) { it + 1 }
+        .take(left)
+        .map { advance(base, it * every) }
+        .takeWhile { !it.isAfter(to) }
+        .toList()
+}
+
 fun Reminder.nextDue(states: List<OccurrenceState>): LocalDate? {
     val mine = states.filter { it.groupId == groupId && it.period >= startDate }
     val c = occurrenceCount
@@ -190,25 +216,26 @@ fun Reminder.nextDue(states: List<OccurrenceState>): LocalDate? {
     val last = mine.maxByOrNull { it.period } ?: return LocalDate.parse(startDate)
     if (!last.deleted && last.completedAt == null) return null
     val anchor = last.completedAt?.let { LocalDate.parse(it.take(10)) } ?: LocalDate.parse(last.dueDate)
-    val step = every.toLong()
-    val next = when (type) {
-        Freq.ONCE -> return null
-        Freq.DAILY -> anchor.plusDays(step)
-        Freq.WEEKLY -> anchor.plusWeeks(step)
-        Freq.MONTHLY -> anchor.plusMonths(step)
-        Freq.YEARLY -> anchor.plusYears(step)
-    }
+    if (type == Freq.ONCE) return null
+    val next = advance(anchor, every.toLong())
     return maxOf(next, LocalDate.parse(last.period).plusDays(1))
 }
 
-fun occurrencesFor(ym: YearMonth, reminders: List<Reminder>, states: List<OccurrenceState>): List<Occ> {
+fun occurrencesFor(
+    ym: YearMonth,
+    reminders: List<Reminder>,
+    states: List<OccurrenceState>,
+    today: LocalDate = LocalDate.now()
+): List<Occ> {
     val from = ym.atDay(1)
     val to = ym.atEndOfMonth()
     val saved = states.map { "${it.groupId}|${it.period}" }.toSet()
     val onceGroups = reminders.filter { it.type == Freq.ONCE }.map { it.groupId }.toSet()
     val fromRules = reminders.flatMap { r ->
+        val next = if (r.fromCompletion) r.nextDue(states) else null
         val dates = if (r.fromCompletion) {
-            listOfNotNull(r.nextDue(states)?.takeIf { it in from..to }).map { it to false }
+            (listOfNotNull(next?.takeIf { it in from..to }) +
+                r.forecast(states, today, to).filter { !it.isBefore(from) }).map { it to false }
         } else {
             r.occurrencesIn(from, to).map { r.dateAt(it) to r.isAdjusted(it) }
         }
@@ -225,7 +252,8 @@ fun occurrencesFor(ym: YearMonth, reminders: List<Reminder>, states: List<Occurr
                 adjusted = moved,
                 icon = r.icon,
                 color = r.color,
-                notifyWeekends = r.notifyWeekends
+                notifyWeekends = r.notifyWeekends,
+                forecast = r.fromCompletion && d != next
             )
         }
     }
@@ -256,11 +284,13 @@ fun earliestMonth(reminders: List<Reminder>, states: List<OccurrenceState>, curr
 
 fun lastMonth(reminders: List<Reminder>, states: List<OccurrenceState>, current: YearMonth): YearMonth {
     val ends = reminders.mapNotNull { r ->
-        if (r.fromCompletion) r.nextDue(states)?.let { YearMonth.from(it) }
-        else r.occurrenceCount?.let { c -> YearMonth.from(r.dateAt(c - 1)) }
+        if (r.fromCompletion) {
+            val tail = r.occurrenceCount?.let { r.forecast(states, LocalDate.now(), LocalDate.MAX).lastOrNull() }
+            (tail ?: r.nextDue(states))?.let { YearMonth.from(it) }
+        } else r.occurrenceCount?.let { c -> YearMonth.from(r.dateAt(c - 1)) }
     }
     val fromStates = states.map { YearMonth.from(LocalDate.parse(it.dueDate)) }
-    val horizon = if (reminders.any { it.occurrenceCount == null && !it.fromCompletion }) listOf(current.plusMonths(12)) else emptyList()
+    val horizon = if (reminders.any { it.occurrenceCount == null }) listOf(current.plusMonths(12)) else emptyList()
     return (ends + fromStates + horizon + current).max()
 }
 
@@ -456,7 +486,7 @@ fun widgetItems(reminders: List<Reminder>, states: List<OccurrenceState>, today:
     val out = mutableListOf<Occ>()
     var m = earliestMonth(reminders, states, current)
     while (m <= end) {
-        out += occurrencesFor(m, reminders, states).filter { it.completedAt == null }
+        out += occurrencesFor(m, reminders, states, today).filter { it.completedAt == null && !it.forecast }
         m = m.plusMonths(1)
     }
     return out.sortedBy { it.dueDate }

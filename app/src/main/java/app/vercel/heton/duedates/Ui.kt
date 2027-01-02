@@ -661,13 +661,14 @@ fun OccCard(
             parts += o.dueDate.format(short)
             if (late) parts += res.plural(R.plurals.days_overdue, ChronoUnit.DAYS.between(o.dueDate, today).toInt())
             if (o.adjusted) parts += res.getString(R.string.adjusted)
+            if (o.forecast) parts += res.getString(R.string.forecast)
         }
         if (!o.note.isNullOrBlank()) parts += o.note
         parts.joinToString(" · ")
     }
     Box {
         Card(
-            onClick = { menu = true },
+            onClick = { if (!o.forecast || onGo != null) menu = true },
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(24.dp),
             colors = CardDefaults.cardColors(containerColor = container)
@@ -692,11 +693,11 @@ fun OccCard(
                     )
                     Text(sub, style = MaterialTheme.typography.bodySmall, color = muted)
                 }
-                Checkbox(checked = done, onCheckedChange = { onToggle(o, it) })
+                Checkbox(checked = done, onCheckedChange = { onToggle(o, it) }, enabled = !o.forecast)
             }
         }
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-            if (!done) DropdownMenuItem(text = { Text(stringResource(R.string.menu_edit)) }, onClick = { menu = false; onEdit(o) })
+            if (!done && !o.forecast) DropdownMenuItem(text = { Text(stringResource(R.string.menu_edit)) }, onClick = { menu = false; onEdit(o) })
             if (done) {
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.menu_change_completion)) },
@@ -709,7 +710,7 @@ fun OccCard(
                     onClick = { menu = false; onGo(o) }
                 )
             }
-            DropdownMenuItem(text = { Text(stringResource(R.string.menu_delete)) }, onClick = { menu = false; onDelete(o) })
+            if (!o.forecast) DropdownMenuItem(text = { Text(stringResource(R.string.menu_delete)) }, onClick = { menu = false; onDelete(o) })
         }
     }
 }

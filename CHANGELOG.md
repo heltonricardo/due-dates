@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.9
+
+### Changed
+- **Repeat from completion:** future months now show forecast dates. They are read-only and are recalculated when the current occurrence is completed. They do not appear in the widget or in notifications.
+
 ## 1.8
 
 ### Important: manual update required
