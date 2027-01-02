@@ -99,6 +99,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -685,9 +686,21 @@ fun OccCard(
         if (!o.note.isNullOrBlank()) parts += o.note
         parts.joinToString(" · ")
     }
+    var explain by remember { mutableStateOf(false) }
+    if (explain) {
+        AlertDialog(
+            onDismissRequest = { explain = false },
+            title = { Text(stringResource(R.string.forecast_title)) },
+            text = { Text(stringResource(R.string.forecast_text)) },
+            confirmButton = {
+                TextButton(onClick = { explain = false; showCurrent(o) }) { Text(stringResource(R.string.menu_show_current)) }
+            },
+            dismissButton = { TextButton(onClick = { explain = false }) { Text(stringResource(R.string.cancel)) } }
+        )
+    }
     Box {
         Card(
-            onClick = { menu = true },
+            onClick = { if (o.forecast) explain = true else menu = true },
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(24.dp),
             colors = CardDefaults.cardColors(containerColor = container)
@@ -712,16 +725,14 @@ fun OccCard(
                     )
                     Text(sub, style = MaterialTheme.typography.bodySmall, color = muted)
                 }
-                Checkbox(checked = done, onCheckedChange = { onToggle(o, it) }, enabled = !o.forecast)
+                Checkbox(
+                    checked = done,
+                    onCheckedChange = { if (o.forecast) explain = true else onToggle(o, it) },
+                    modifier = Modifier.alpha(if (o.forecast) 0.38f else 1f)
+                )
             }
         }
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-            if (o.forecast) {
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.menu_show_current)) },
-                    onClick = { menu = false; showCurrent(o) }
-                )
-            }
             if (!done && !o.forecast) DropdownMenuItem(text = { Text(stringResource(R.string.menu_edit)) }, onClick = { menu = false; onEdit(o) })
             if (done) {
                 DropdownMenuItem(

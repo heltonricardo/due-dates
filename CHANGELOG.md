@@ -3,7 +3,7 @@
 ## 1.9
 
 ### Changed
-- **Repeat from completion:** future months now show forecast dates. They are read-only and are recalculated when the current occurrence is completed. Tapping one offers to go to the current occurrence. They do not appear in the widget or in notifications.
+- **Repeat from completion:** future months now show forecast dates. They are read-only and are recalculated when the current occurrence is completed. Tapping one explains why and offers to go to the current occurrence. They do not appear in the widget or in notifications.
 
 ## 1.8
 

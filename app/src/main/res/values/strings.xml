@@ -49,6 +49,8 @@
     <string name="due_done">Due %1$s · Done %2$s</string>
     <string name="adjusted">adjusted</string>
     <string name="forecast">forecast</string>
+    <string name="forecast_title">Forecast date</string>
+    <string name="forecast_text">This date is an estimate. This reminder counts from completion, so the real date is only set when you complete the current one. To mark, edit or delete, go to the current one.</string>
     <string name="menu_show_current">Go to current</string>
     <string name="menu_edit">Edit</string>
     <string name="menu_change_completion">Change completion date</string>
