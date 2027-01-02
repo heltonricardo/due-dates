@@ -2,8 +2,6 @@ package app.vercel.heton.duedates
 
 import java.time.DayOfWeek
 import java.time.LocalDate
-import java.time.LocalDateTime
-import java.time.LocalTime
 import java.time.YearMonth
 import java.time.temporal.ChronoUnit
 import java.util.UUID
@@ -14,7 +12,7 @@ data class Occ(
     val title: String,
     val note: String?,
     val dueDate: LocalDate,
-    val completedAt: LocalDateTime?,
+    val completedAt: LocalDate?,
     val isException: Boolean,
     val once: Boolean,
     val adjusted: Boolean,
@@ -31,7 +29,8 @@ data class RuleData(
     val every: Int,
     val weekdays: Int,
     val count: Int?,
-    val businessDay: Int
+    val businessDay: Int,
+    val fromCompletion: Boolean = false
 )
 
 data class EditData(
@@ -55,7 +54,8 @@ data class NewReminder(
     val businessDay: Int,
     val notifyWeekends: Boolean,
     val every: Int,
-    val weekdays: Int
+    val weekdays: Int,
+    val fromCompletion: Boolean = false
 )
 
 fun isWeekend(d: LocalDate) = d.dayOfWeek == DayOfWeek.SATURDAY || d.dayOfWeek == DayOfWeek.SUNDAY
@@ -183,14 +183,36 @@ fun Reminder.occurrencesIn(from: LocalDate, to: LocalDate): List<Int> {
     return ks.filter { val d = dateAt(it); !d.isBefore(from) && !d.isAfter(to) }
 }
 
+fun Reminder.nextDue(states: List<OccurrenceState>): LocalDate? {
+    val mine = states.filter { it.groupId == groupId && it.period >= startDate }
+    val c = occurrenceCount
+    if (c != null && mine.size >= c) return null
+    val last = mine.maxByOrNull { it.period } ?: return LocalDate.parse(startDate)
+    if (!last.deleted && last.completedAt == null) return null
+    val anchor = last.completedAt?.let { LocalDate.parse(it.take(10)) } ?: LocalDate.parse(last.dueDate)
+    val step = every.toLong()
+    val next = when (type) {
+        Freq.ONCE -> return null
+        Freq.DAILY -> anchor.plusDays(step)
+        Freq.WEEKLY -> anchor.plusWeeks(step)
+        Freq.MONTHLY -> anchor.plusMonths(step)
+        Freq.YEARLY -> anchor.plusYears(step)
+    }
+    return maxOf(next, LocalDate.parse(last.period).plusDays(1))
+}
+
 fun occurrencesFor(ym: YearMonth, reminders: List<Reminder>, states: List<OccurrenceState>): List<Occ> {
     val from = ym.atDay(1)
     val to = ym.atEndOfMonth()
     val saved = states.map { "${it.groupId}|${it.period}" }.toSet()
     val onceGroups = reminders.filter { it.type == Freq.ONCE }.map { it.groupId }.toSet()
     val fromRules = reminders.flatMap { r ->
-        r.occurrencesIn(from, to).mapNotNull { k ->
-            val d = r.dateAt(k)
+        val dates = if (r.fromCompletion) {
+            listOfNotNull(r.nextDue(states)?.takeIf { it in from..to }).map { it to false }
+        } else {
+            r.occurrencesIn(from, to).map { r.dateAt(it) to r.isAdjusted(it) }
+        }
+        dates.mapNotNull { (d, moved) ->
             if ("${r.groupId}|$d" in saved) null else Occ(
                 groupId = r.groupId,
                 period = d.toString(),
@@ -200,7 +222,7 @@ fun occurrencesFor(ym: YearMonth, reminders: List<Reminder>, states: List<Occurr
                 completedAt = null,
                 isException = false,
                 once = r.type == Freq.ONCE,
-                adjusted = r.isAdjusted(k),
+                adjusted = moved,
                 icon = r.icon,
                 color = r.color,
                 notifyWeekends = r.notifyWeekends
@@ -214,7 +236,7 @@ fun occurrencesFor(ym: YearMonth, reminders: List<Reminder>, states: List<Occurr
             title = it.title,
             note = it.note,
             dueDate = LocalDate.parse(it.dueDate),
-            completedAt = it.completedAt?.let { c -> LocalDateTime.parse(c) },
+            completedAt = it.completedAt?.let { c -> LocalDate.parse(c.take(10)) },
             isException = it.isException,
             once = it.groupId in onceGroups,
             adjusted = false,
@@ -233,9 +255,12 @@ fun earliestMonth(reminders: List<Reminder>, states: List<OccurrenceState>, curr
         current).min()
 
 fun lastMonth(reminders: List<Reminder>, states: List<OccurrenceState>, current: YearMonth): YearMonth {
-    val ends = reminders.mapNotNull { r -> r.occurrenceCount?.let { c -> YearMonth.from(r.dateAt(c - 1)) } }
+    val ends = reminders.mapNotNull { r ->
+        if (r.fromCompletion) r.nextDue(states)?.let { YearMonth.from(it) }
+        else r.occurrenceCount?.let { c -> YearMonth.from(r.dateAt(c - 1)) }
+    }
     val fromStates = states.map { YearMonth.from(LocalDate.parse(it.dueDate)) }
-    val horizon = if (reminders.any { it.occurrenceCount == null }) listOf(current.plusMonths(12)) else emptyList()
+    val horizon = if (reminders.any { it.occurrenceCount == null && !it.fromCompletion }) listOf(current.plusMonths(12)) else emptyList()
     return (ends + fromStates + horizon + current).max()
 }
 
@@ -285,7 +310,13 @@ private fun remainingCount(r: Reminder, others: List<Reminder>, k: Int): Int? {
     return (c - k + others.sumOf { it.occurrenceCount ?: 0 }).coerceAtLeast(1)
 }
 
-fun ruleDataFor(o: Occ, reminders: List<Reminder>): RuleData? {
+private fun completionRemaining(r: Reminder, states: List<OccurrenceState>, period: String): Int? {
+    val c = r.occurrenceCount ?: return null
+    val used = states.count { it.groupId == r.groupId && it.period >= r.startDate && it.period < period }
+    return (c - used).coerceAtLeast(1)
+}
+
+fun ruleDataFor(o: Occ, reminders: List<Reminder>, states: List<OccurrenceState>): RuleData? {
     val p = LocalDate.parse(o.period)
     val rows = reminders.filter { it.groupId == o.groupId }
     val r = rows.filter { !LocalDate.parse(it.startDate).isAfter(p) }
@@ -297,8 +328,9 @@ fun ruleDataFor(o: Occ, reminders: List<Reminder>): RuleData? {
         type = r.type,
         every = r.every,
         weekdays = if (r.type == Freq.WEEKLY) r.mask() else 0,
-        count = remainingCount(r, others, r.indexOf(p)),
-        businessDay = r.businessDay
+        count = if (r.fromCompletion) completionRemaining(r, states, o.period) else remainingCount(r, others, r.indexOf(p)),
+        businessDay = r.businessDay,
+        fromCompletion = r.fromCompletion
     )
 }
 
@@ -317,7 +349,8 @@ class Repo(private val dao: ReminderDao) {
             businessDay = if (n.type == Freq.MONTHLY) n.businessDay else 0,
             notifyWeekends = n.notifyWeekends,
             every = if (n.type == Freq.ONCE) 1 else n.every.coerceAtLeast(1),
-            weekdays = if (n.type == Freq.WEEKLY) n.weekdays else 0
+            weekdays = if (n.type == Freq.WEEKLY) n.weekdays else 0,
+            fromCompletion = n.type != Freq.ONCE && n.fromCompletion
         )
         if (r.businessDay != 0 || r.type == Freq.WEEKLY) r = r.copy(startDate = r.dateAt(0).toString())
         dao.insert(r)
@@ -342,8 +375,12 @@ class Repo(private val dao: ReminderDao) {
     suspend fun complete(o: Occ, done: Boolean) {
         val s = stateOf(o)
         if (done) {
-            dao.upsert(s.copy(completedAt = LocalDateTime.now().toString()))
-        } else if (s.isException) {
+            dao.upsert(s.copy(completedAt = LocalDate.now().toString()))
+        } else if (s.isException || (
+                dao.group(o.groupId).any { it.fromCompletion } &&
+                    dao.statesNow().any { it.groupId == o.groupId && it.period > o.period }
+                )
+        ) {
             dao.upsert(s.copy(completedAt = null))
         } else if (s.id != 0L) {
             dao.deleteState(s)
@@ -351,9 +388,7 @@ class Repo(private val dao: ReminderDao) {
     }
 
     suspend fun setCompletion(o: Occ, date: LocalDate) {
-        val s = stateOf(o)
-        val time = o.completedAt?.toLocalTime() ?: LocalTime.NOON
-        dao.upsert(s.copy(completedAt = LocalDateTime.of(date, time).toString()))
+        dao.upsert(stateOf(o).copy(completedAt = date.toString()))
     }
 
     suspend fun deleteOne(o: Occ) = dao.upsert(stateOf(o).copy(deleted = true))
@@ -378,8 +413,8 @@ class Repo(private val dao: ReminderDao) {
             .maxByOrNull { LocalDate.parse(it.startDate) } ?: return
         val rStart = LocalDate.parse(r.startDate)
         val others = rows.filter { it.id != r.id && LocalDate.parse(it.startDate).isAfter(rStart) }
-        val k = r.indexOf(p)
-        val remaining = remainingCount(r, others, k)
+        val k = if (r.fromCompletion) 0 else r.indexOf(p)
+        val remaining = if (r.fromCompletion) completionRemaining(r, dao.statesNow(), o.period) else remainingCount(r, others, k)
         others.forEach { dao.delete(it) }
         if (k > 0) dao.update(r.copy(occurrenceCount = k)) else dao.delete(r)
         if (!remove) {
@@ -405,7 +440,8 @@ class Repo(private val dao: ReminderDao) {
                 businessDay = business,
                 notifyWeekends = e?.notifyWeekends ?: r.notifyWeekends,
                 every = (rule?.every ?: r.every).coerceAtLeast(1),
-                weekdays = if (type == Freq.WEEKLY) (rule?.weekdays ?: r.weekdays) else 0
+                weekdays = if (type == Freq.WEEKLY) (rule?.weekdays ?: r.weekdays) else 0,
+                fromCompletion = rule?.fromCompletion ?: r.fromCompletion
             )
             if (n.businessDay != 0 || n.type == Freq.WEEKLY) n = n.copy(startDate = n.dateAt(0).toString())
             dao.insert(n)

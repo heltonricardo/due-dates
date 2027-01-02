@@ -100,6 +100,10 @@
     <string name="notify_weekends_hint">Off: skips Saturday and Sunday and notifies on Monday.</string>
     <string name="icon">Icon</string>
     <string name="color">Color</string>
+    <string name="repeat_from">Repeat from</string>
+    <string name="from_due">Due date</string>
+    <string name="from_done">Completion</string>
+    <string name="from_done_hint">The next date is set when you mark this one as done.</string>
     <string name="save">Save</string>
 
     <string name="type_to_search">Type to search titles and notes.</string>

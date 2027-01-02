@@ -97,6 +97,10 @@
     <string name="notify_weekends_hint">Desligado: pula sábado e domingo e notifica na segunda.</string>
     <string name="icon">Ícone</string>
     <string name="color">Cor</string>
+    <string name="repeat_from">Repetir a partir de</string>
+    <string name="from_due">Vencimento</string>
+    <string name="from_done">Conclusão</string>
+    <string name="from_done_hint">A próxima data é definida quando você marca esta como concluída.</string>
     <string name="save">Salvar</string>
 
     <string name="type_to_search">Digite para buscar em títulos e observações.</string>

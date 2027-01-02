@@ -25,6 +25,7 @@ object Backup {
                     .put("notifyWeekends", it.notifyWeekends)
                     .put("every", it.every)
                     .put("weekdays", it.weekdays)
+                    .put("fromCompletion", it.fromCompletion)
             )
         }
         val ss = JSONArray()
@@ -37,7 +38,7 @@ object Backup {
                     .put("title", it.title)
                     .put("note", it.note ?: JSONObject.NULL)
                     .put("dueDate", it.dueDate)
-                    .put("completedAt", it.completedAt ?: JSONObject.NULL)
+                    .put("completedAt", it.completedAt?.take(10) ?: JSONObject.NULL)
                     .put("deleted", it.deleted)
                     .put("isException", it.isException)
                     .put("icon", it.icon)
@@ -73,7 +74,8 @@ object Backup {
                 businessDay = o.getInt("businessDay"),
                 notifyWeekends = o.getBoolean("notifyWeekends"),
                 every = o.optInt("every", 1).coerceAtLeast(1),
-                weekdays = o.optInt("weekdays", 0)
+                weekdays = o.optInt("weekdays", 0),
+                fromCompletion = o.optBoolean("fromCompletion", false)
             )
         }
         val states = (0 until ss.length()).map {
@@ -85,7 +87,7 @@ object Backup {
                 title = o.getString("title"),
                 note = o.str("note"),
                 dueDate = o.getString("dueDate"),
-                completedAt = o.str("completedAt"),
+                completedAt = o.str("completedAt")?.take(10),
                 deleted = o.getBoolean("deleted"),
                 isException = o.getBoolean("isException"),
                 icon = o.getString("icon"),

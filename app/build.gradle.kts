@@ -12,8 +12,16 @@ android {
         applicationId = "app.vercel.heton.duedates"
         minSdk = 26
         targetSdk = 35
-        versionCode = 8
-        versionName = "1.7"
+        versionCode = 9
+        versionName = "1.8"
+    }
+    applicationVariants.all {
+        val version = versionName
+        if (buildType.name == "release") {
+            outputs.all {
+                (this as com.android.build.gradle.internal.api.BaseVariantOutputImpl).outputFileName = "DueDates-$version.apk"
+            }
+        }
     }
     buildTypes {
         release {

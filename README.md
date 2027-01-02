@@ -10,7 +10,7 @@ See the [changelog](CHANGELOG.md) for the full list of features by version.
 2. Open the file on your phone and allow installing from this source if Android asks.
 3. Requires Android 8.0 or later.
 
-Updates install over the previous version as long as they come from the same releases.
+Updates install over the previous version as long as they are signed with the same key. Version 1.8 uses a new key: when updating from 1.7 or earlier, follow the steps in the [changelog](CHANGELOG.md).
 
 ## Overview
 

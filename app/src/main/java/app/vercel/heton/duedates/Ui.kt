@@ -414,7 +414,7 @@ fun Root(vm: VM) {
     }
 
     if (formOpen) {
-        val rule = editing?.let { e -> if (e.once) null else ruleDataFor(e, reminders) }
+        val rule = editing?.let { e -> if (e.once) null else ruleDataFor(e, reminders, states) }
         FormSheet(
             editing = editing,
             rule = rule,
@@ -483,7 +483,7 @@ fun Root(vm: VM) {
 
 @Composable
 fun CompletionDialog(o: Occ, onDismiss: () -> Unit, onConfirm: (LocalDate) -> Unit) {
-    val initial = o.completedAt?.toLocalDate() ?: LocalDate.now()
+    val initial = o.completedAt ?: LocalDate.now()
     val st = rememberDatePickerState(initialSelectedDateMillis = initial.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli())
     DatePickerDialog(
         onDismissRequest = onDismiss,
@@ -655,7 +655,7 @@ fun OccCard(
             parts += res.getString(
                 R.string.due_done,
                 o.dueDate.format(short),
-                o.completedAt?.toLocalDate()?.format(short) ?: ""
+                o.completedAt?.format(short) ?: ""
             )
         } else {
             parts += o.dueDate.format(short)
@@ -895,7 +895,7 @@ fun SettingsSheet(
             Text(stringResource(R.string.backup), style = MaterialTheme.typography.labelLarge)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 OutlinedButton(
-                    onClick = { exportLauncher.launch("backup-${LocalDate.now()}.json") },
+                    onClick = { exportLauncher.launch("DueDates-${LocalDate.now()}.json") },
                     modifier = Modifier.weight(1f)
                 ) { Text(stringResource(R.string.export)) }
                 OutlinedButton(
@@ -996,6 +996,7 @@ fun FormSheet(
     var businessMode by remember { mutableStateOf((rule?.businessDay ?: 0) != 0) }
     var businessText by remember { mutableStateOf(rule?.businessDay?.takeIf { it > 0 }?.toString() ?: "5") }
     var lastBusiness by remember { mutableStateOf(rule?.businessDay == -1) }
+    var fromCompletion by remember { mutableStateOf(rule?.fromCompletion ?: false) }
     var weekends by remember { mutableStateOf(editing?.notifyWeekends ?: true) }
     var date by remember { mutableStateOf(editing?.dueDate ?: LocalDate.now()) }
     var icon by remember { mutableStateOf(editing?.icon ?: "bill") }
@@ -1010,6 +1011,9 @@ fun FormSheet(
     } else {
         0
     }
+    val canFrom = rec && !(freq == Freq.MONTHLY && businessMode) &&
+        !(freq == Freq.WEEKLY && Integer.bitCount(weekdays) > 1)
+    val from = canFrom && fromCompletion
     val valid = title.isNotBlank() &&
         (!rec || (
             every >= 1 &&
@@ -1190,6 +1194,26 @@ fun FormSheet(
                     }
                 }
             }
+            if (canFrom) {
+                Text(stringResource(R.string.repeat_from), style = MaterialTheme.typography.labelLarge)
+                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                    SegmentedButton(
+                        selected = !fromCompletion,
+                        onClick = { fromCompletion = false },
+                        shape = SegmentedButtonDefaults.itemShape(0, 2),
+                        icon = {}
+                    ) { Text(stringResource(R.string.from_due), maxLines = 1) }
+                    SegmentedButton(
+                        selected = fromCompletion,
+                        onClick = { fromCompletion = true },
+                        shape = SegmentedButtonDefaults.itemShape(1, 2),
+                        icon = {}
+                    ) { Text(stringResource(R.string.from_done), maxLines = 1) }
+                }
+                if (fromCompletion) {
+                    Text(stringResource(R.string.from_done_hint), style = MaterialTheme.typography.bodySmall, color = muted)
+                }
+            }
             OutlinedButton(onClick = { picker = true }, modifier = Modifier.fillMaxWidth()) {
                 Text(
                     if (editing == null && freq == Freq.MONTHLY && businessMode) {
@@ -1238,7 +1262,7 @@ fun FormSheet(
                     )
                 }
             }
-            if (rec) {
+            if (rec && !from) {
                 val preview = previewDates(date, freq, count, business, every, weekdays)
                 if (preview.isNotEmpty()) DatePreview(preview, date, !limited)
             }
@@ -1251,9 +1275,9 @@ fun FormSheet(
                         val n = note.trim().ifEmpty { null }
                         val mask = if (freq == Freq.WEEKLY) weekdays else 0
                         if (editing == null) {
-                            onCreate(NewReminder(title.trim(), n, freq, date, count, icon, color, business, weekends, every, mask))
+                            onCreate(NewReminder(title.trim(), n, freq, date, count, icon, color, business, weekends, every, mask, from))
                         } else {
-                            val r = if (rec) RuleData(freq, every, mask, count, business) else null
+                            val r = if (rec) RuleData(freq, every, mask, count, business, from) else null
                             onEdit(editing, EditData(title.trim(), n, date, icon, color, weekends, r))
                         }
                     }

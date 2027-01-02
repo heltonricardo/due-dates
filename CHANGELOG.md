@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.8
+
+### Important: manual update required
+- This version is signed with a new key, so it cannot be installed over 1.7 or earlier. Before updating:
+  1. In the old version, go to Settings > Backup > Export.
+  2. Uninstall the old version. This deletes its data.
+  3. Install 1.8.
+  4. Go to Settings > Backup > Import.
+- The backup does not include the notification time, theme or language. Set them again and add the widget again.
+
+### Added
+- **Repeat from:** recurring reminders can count the next date from the due date (default) or from the completion date. With completion, only the next occurrence is shown. Not available for business days or several weekdays.
+
+### Changed
+- Completion is now stored and exported as a date only, without time. Older backups still import.
+- Backup files are now named `DueDates-YYYY-MM-DD.json`.
+
 ## 1.7
 
 ### Fixed
