@@ -668,7 +668,7 @@ fun OccCard(
     }
     Box {
         Card(
-            onClick = { if (!o.forecast || onGo != null) menu = true },
+            onClick = { menu = true },
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(24.dp),
             colors = CardDefaults.cardColors(containerColor = container)
@@ -697,6 +697,13 @@ fun OccCard(
             }
         }
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            if (o.forecast) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.forecast_hint)) },
+                    onClick = {},
+                    enabled = false
+                )
+            }
             if (!done && !o.forecast) DropdownMenuItem(text = { Text(stringResource(R.string.menu_edit)) }, onClick = { menu = false; onEdit(o) })
             if (done) {
                 DropdownMenuItem(

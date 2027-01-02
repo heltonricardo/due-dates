@@ -49,6 +49,7 @@
     <string name="due_done">Due %1$s · Done %2$s</string>
     <string name="adjusted">adjusted</string>
     <string name="forecast">forecast</string>
+    <string name="forecast_hint">Complete the current one first</string>
     <string name="menu_edit">Edit</string>
     <string name="menu_change_completion">Change completion date</string>
     <string name="menu_show_in_month">Show in month</string>
